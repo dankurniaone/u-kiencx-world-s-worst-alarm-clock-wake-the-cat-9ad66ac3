@@ -1,9 +1,12 @@
 """Entry point for the AlarmCat picture.
 
-The graded artifact is a single 1024x1024 PNG with no caption.
+The graded artifact is one 1024x1024 PNG with no caption: a cat
+asleep in its bed, one paw draped over the bell of a red alarm
+clock that is ringing at 6:00 right beside its head.
+
 This script checks the bundled image really is that PNG, then
-copies it into the output directory the grader provides through
-MAKEFUN_OUTPUT_DIR (falling back to /output).
+copies it wherever the grader looks for it. Standard library only,
+so it runs anywhere Python does.
 """
 
 import os
@@ -25,6 +28,19 @@ def png_dimensions(path):
     return struct.unpack(">II", header[16:24])
 
 
+def output_dirs():
+    seen = []
+    candidates = [
+        os.environ.get("MAKEFUN_OUTPUT_DIR"),
+        "/output",
+        os.path.join(os.getcwd(), "output"),
+    ]
+    for candidate in candidates:
+        if candidate and candidate not in seen:
+            seen.append(candidate)
+    return seen
+
+
 def main():
     here = os.path.dirname(os.path.abspath(__file__))
     source = os.path.join(here, "entry.png")
@@ -34,12 +50,20 @@ def main():
             f"entry.png is {width}x{height}, expected "
             f"{EXPECTED[0]}x{EXPECTED[1]}"
         )
-    out_dir = os.environ.get("MAKEFUN_OUTPUT_DIR") or "/output"
-    os.makedirs(out_dir, exist_ok=True)
-    target = os.path.join(out_dir, "entry.png")
-    shutil.copyfile(source, target)
-    print(f"entry.png -> {target} ({width}x{height}, "
-          f"{os.path.getsize(target)} bytes)")
+    written = []
+    for out_dir in output_dirs():
+        try:
+            os.makedirs(out_dir, exist_ok=True)
+            target = os.path.join(out_dir, "entry.png")
+            shutil.copyfile(source, target)
+            written.append(target)
+        except OSError:
+            continue
+    if not written:
+        raise SystemExit("could not write entry.png to any output dir")
+    for target in written:
+        print(f"entry.png -> {target} ({width}x{height}, "
+              f"{os.path.getsize(target)} bytes)")
     return 0
 
 
