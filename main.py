@@ -19,7 +19,13 @@ PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
 
 
 def png_dimensions(path):
-    with open(path, "rb") as handle:
+    try:
+        handle = open(path, "rb")
+    except FileNotFoundError:
+        raise SystemExit(f"bundled image not found: {path}")
+    except OSError as exc:
+        raise SystemExit(f"cannot read {path}: {exc.strerror or exc}")
+    with handle:
         header = handle.read(24)
     if len(header) < 24 or not header.startswith(PNG_MAGIC):
         raise SystemExit(f"{path} is not a PNG file")
@@ -50,17 +56,26 @@ def main():
             f"entry.png is {width}x{height}, expected "
             f"{EXPECTED[0]}x{EXPECTED[1]}"
         )
+    source_size = os.path.getsize(source)
     written = []
+    skipped = []
     for out_dir in output_dirs():
         try:
             os.makedirs(out_dir, exist_ok=True)
             target = os.path.join(out_dir, "entry.png")
             shutil.copyfile(source, target)
+            if os.path.getsize(target) != source_size:
+                raise OSError("copied file size does not match source")
             written.append(target)
-        except OSError:
-            continue
+        except OSError as exc:
+            skipped.append(f"{out_dir}: {exc.strerror or exc}")
+    for reason in skipped:
+        print(f"skipped output dir {reason}", file=sys.stderr)
     if not written:
-        raise SystemExit("could not write entry.png to any output dir")
+        raise SystemExit(
+            "could not write entry.png to any output dir "
+            f"({'; '.join(skipped) or 'no candidates'})"
+        )
     for target in written:
         print(f"entry.png -> {target} ({width}x{height}, "
               f"{os.path.getsize(target)} bytes)")
